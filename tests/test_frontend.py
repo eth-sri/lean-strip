@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -362,6 +363,25 @@ def test_names_resolve_through_open(data):
     assert "variable (G : Nat) (k : kept G = 0)" in uses
     assert "attribute [simp] kept\n" in uses
     assert "open P.Cylinders (" not in uses and "borderProjection" not in uses
+    assert summary["dead_command_cleanup"]["variable_binders_removed"] == 1
+
+
+def test_variable_binders_after_an_optional_visibility(data):
+    # Lean 4.36 parses `variable` as [visibility?, "variable", binders].
+    analyses, declarations, imported = data
+
+    def with_visibility(command):
+        tree = command.tree
+        if tree is None or tree.kind != syntax_edit._VARIABLE or tree.children[0].atom != "variable":
+            return command
+        return replace(command, tree=replace(tree, children=(frontend.Node(kind="null"), *tree.children)))
+
+    shifted = {
+        path: replace(analysis, commands=tuple(with_visibility(c) for c in analysis.commands))
+        for path, analysis in analyses.items()
+    }
+    desired, summary = _plan((shifted, declarations, imported), {"P.Cylinders.borderProjection"})
+    assert "variable (G : Nat) (k : kept G = 0)" in _text(desired, "Fx.Uses")
     assert summary["dead_command_cleanup"]["variable_binders_removed"] == 1
 
 

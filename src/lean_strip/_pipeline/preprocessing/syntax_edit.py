@@ -387,7 +387,10 @@ class _FilePlanner:
         whose `FunctionField.IsCanonical` did not).
         """
 
-        binders = [node for node in part.child(1).children if node.span and node.kind]
+        # The binders are the last child. Lean 4.36 put an optional visibility
+        # before the `variable` keyword, which moved them from index 1 to 2.
+        group = part.children[-1] if part.children else Node()
+        binders = [node for node in group.children if node.span and node.kind]
         own: list[Binder] = []
         removed = 0
         for node in binders:

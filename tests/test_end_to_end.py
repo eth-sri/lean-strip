@@ -160,6 +160,24 @@ def test_edits_come_from_lean_and_build_without_repairs(tmp_path, monkeypatch):
     assert "Lib/A.lean" in report["strip"]["lean_edited_files"]
 
 
+@pytest.mark.parametrize("toolchain", [TOOLCHAIN, "leanprover/lean4:v4.36.0\n"])
+def test_a_variable_over_a_deleted_structure_is_removed(tmp_path, toolchain):
+    root = _project(tmp_path, {
+        "lean-toolchain": toolchain,
+        "lakefile.toml": 'name = "vb"\n[[lean_lib]]\nname = "Lib"\n[[lean_lib]]\nname = "Solution"\n'
+                         '[[lean_lib]]\nname = "Challenge"\n',
+        "Lib.lean": "def used : Nat := 2\nstructure Gone (n : Nat) : Prop where\n  pos : 0 < n\n"
+                    "variable {n : Nat} (h : Gone n)\ntheorem unused (h : Gone n) : 0 < n := h.pos\n",
+        "Solution.lean": "import Lib\ntheorem main_thm : used = 2 := rfl\n",
+        "Challenge.lean": "import Lib\ntheorem main_thm : used = 2 := sorry\n",
+    })
+
+    assert cli.main([str(root), "--jobs", "2", "--quiet", "--skip-comparator"]) == 0
+
+    text = (root / "Lib.lean").read_text()
+    assert "Gone" not in text and "def used : Nat := 2" in text
+
+
 # `site` and `site2` realize `f.eq_1` and `g.eq_2` in Lib.B. The comparator
 # compares `t` exactly (its value included: `main_thm` states something about
 # `h`, whose body uses `t`); had the strip dropped the sites, `t` would realize
